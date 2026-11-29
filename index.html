@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiche instrument</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --txt:#16191d; --mut:#5c6670; --acc:#0b5cab; --line:#d9dde2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111418; --card:#1b2026; --txt:#eef1f4; --mut:#9aa5b1; --acc:#5aa9f0; --line:#2c343d; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.4 system-ui,sans-serif; padding:16px; }
+  main { max-width:560px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:14px; }
+  h1 { margin:0 0 2px; font-size:26px; letter-spacing:.5px; }
+  .svc { color:var(--mut); margin:0 0 14px; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:8px 14px; margin:0; }
+  dt { color:var(--mut); }
+  dd { margin:0; font-weight:600; }
+  .docs a { display:block; padding:14px; margin-top:10px; border:1px solid var(--acc); border-radius:10px;
+            color:var(--acc); text-decoration:none; font-weight:600; text-align:center; }
+  .docs a:active { background:var(--acc); color:var(--card); }
+  .err { color:#c0392b; font-weight:600; }
+  footer { color:var(--mut); font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+<main id="app"><div class="card">Chargement…</div></main>
+
+<script>
+// Champs attendus dans data.json : tableau d'objets
+// { tag, service, pid, zone, type, datasheet, loop, montage }  (liens = URL ou chemin relatif, optionnels)
+const DEMO = [{
+  tag: "185-FT-1001", service: "Débit eau de mer – entrée filtration",
+  pid: "QW224702-185-PID-0001", zone: "Zone 185 – Filtration", type: "Transmetteur de débit",
+  datasheet: "", loop: "", montage: ""
+}];
+
+// Le tag est lu dans : #TAG, ?t=TAG, ou le dernier segment du chemin (/i/TAG)
+function getTag() {
+  const h = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  if (h) return h.trim();
+  const q = new URLSearchParams(location.search).get("t");
+  if (q) return q.trim();
+  const seg = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
+  return /\.html?$/i.test(seg) ? "" : seg;
+}
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const safeUrl = u => /^(https?:\/\/|\.{0,2}\/|[\w\-./%]+$)/i.test(u) ? u : "";
+
+async function loadData() {
+  try {
+    const r = await fetch("data.json", { cache: "no-cache" });
+    if (!r.ok) throw 0;
+    return await r.json();
+  } catch { return DEMO; }
+}
+
+function render(list) {
+  const app = document.getElementById("app");
+  const tag = getTag();
+  const norm = s => String(s).trim().toUpperCase();
+  const it = list.find(x => norm(x.tag) === norm(tag));
+
+  if (!tag) { app.innerHTML = '<div class="card">Scannez le QR d\'un instrument.</div>'; return; }
+  if (!it)  { app.innerHTML = `<div class="card err">Instrument « ${esc(tag)} » introuvable.</div>`; return; }
+
+  document.title = it.tag;
+  const rows = [["P&ID", it.pid], ["Zone", it.zone], ["Type", it.type]]
+    .filter(r => r[1]).map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("");
+  const links = [["📄 Datasheet", it.datasheet], ["🔁 Loop diagram", it.loop], ["🔧 Schéma de montage", it.montage]]
+    .filter(l => l[1] && safeUrl(l[1])).map(l => `<a href="${esc(safeUrl(l[1]))}" target="_blank" rel="noopener">${l[0]}</a>`).join("");
+
+  app.innerHTML = `
+    <div class="card"><h1>${esc(it.tag)}</h1><p class="svc">${esc(it.service)}</p><dl>${rows}</dl></div>
+    ${links ? `<div class="card docs">${links}</div>` : ""}
+    <footer>Données issues de l'instrument index</footer>`;
+}
+
+loadData().then(render);
+window.addEventListener("hashchange", () => loadData().then(render));
+</script>
+</body>
+</html>
